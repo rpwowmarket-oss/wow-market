@@ -115,7 +115,7 @@ let _MV; function MV(){ return _MV||(_MV=(async()=>{ const j=await gz('computed/
 const MV_RANK={Fast:5,Steady:4,Slow:3,Stale:2,Unknown:1};
 const mvNum=x=>x==null?'–':(x>=100?Math.round(x).toLocaleString():x>=10?x.toFixed(0):x.toFixed(1));
 function mvTag(m){ if(!m) return '<span class="dim">–</span>';
-  return `<span class="mv mv-${esc(m.tier)}" title="${esc(m.tier)} · confidence ${m.confidence}/100${m.sold_per_day!=null?' · about '+mvNum(m.sold_per_day)+' sold per day':''} (estimate)">${esc(m.tier)} <small>${m.confidence}</small></span>`; }
+  return `<span class="mv mv-${esc(m.tier)}" title="${esc(m.tier)} · confidence ${m.confidence}/100${m.sold_per_day!=null?' · about '+mvNum(m.sold_per_day)+(m.sold_low!=null?' ('+mvNum(m.sold_low)+'–'+mvNum(m.sold_high)+')':'')+' sold per day':''}${m.sale_events!=null?' · '+m.sale_events+' sales seen':''} (estimate)">${esc(m.tier)} <small>${m.confidence}</small></span>`; }
 const mvRank=m=>m?MV_RANK[m.tier]*1000+m.confidence:'';
 let _DE; function DE(){ return _DE||(_DE=(async()=>{ const j=await gz('computed/de.json.gz'), by=new Map();
   for(const [id,r] of Object.entries(j.items||{})) by.set(+id,Object.fromEntries(j.cols.map((c,k)=>[c,r[k]]))); return {by}; })().catch(()=>({by:new Map()}))); }
@@ -139,12 +139,12 @@ function mvPanel(m,meta){
   if(!m) return `<div class="panel">${head}<p class="dim" style="margin:0">No movement estimate yet: this item was not on the AH during the scans that record individual listings.</p></div>`;
   return `<div class="panel">${head}<div class="grid" style="margin:4px 0 0">
     <div class="stat"><b>${mvTag(m)}</b><span>movement tier · confidence ${m.confidence}/100</span></div>
-    <div class="stat"><b>${mvNum(m.sold_per_day)}</b><span>units sold per day (est.)</span></div>
+    <div class="stat"><b>${mvNum(m.sold_per_day)}</b><span>units sold per day (est.)${m.sold_low!=null?' · likely '+mvNum(m.sold_low)+'–'+mvNum(m.sold_high):''}</span></div>
     <div class="stat"><b>${m.days_of_stock==null?'–':mvNum(m.days_of_stock)+' days'}</b><span>to sell the ${m.cur_qty??0} units listed now</span></div>
     <div class="stat"><b>${m.sell_through==null?'–':pct(m.sell_through)}</b><span>sell-through (sold ÷ units on offer)</span></div>
     <div class="stat"><b>${m.churn==null?'–':pct(m.churn)}</b><span>of listings that vanished were cancels</span></div>
-    <div class="stat"><b>${m.events}</b><span>listings seen vanishing · ${mvNum(m.certain_units)} units certainly bought</span></div></div>
-   <p class="dim" style="margin:10px 0 0;font-size:12px">How it is worked out: a listing that vanished with more time left than the gap between two scans cannot have expired, so it was sold or cancelled. For stackable goods buyers always get the cheapest units first, so a listing that vanished while cheaper ones stayed was cancelled, not bought; a stack that got smaller is a certain sale. Gear is bought by choice rather than by price, so gear estimates are rougher. Sales are scaled to a day from the hours actually scanned, which lean toward busy evening hours. Fast = the units listed now would sell in about a day or less, Steady = up to 3 days, Slow = up to 10, Stale = longer or no sales seen. Confidence stays low while there are only a few days of data.</p></div>`; }
+    <div class="stat"><b>${m.sale_events??m.events}</b><span>${m.sale_events!=null?'sales seen':'listings seen vanishing'} · ${mvNum(m.certain_units)} units certainly bought${m.item_hours!=null?' · listed '+Math.round(m.item_hours)+' of the scanned hours':''}</span></div></div>
+   <p class="dim" style="margin:10px 0 0;font-size:12px">How it is worked out: a listing that vanished with more time left than the gap between two scans cannot have expired, so it was sold or cancelled. For stackable goods buyers always get the cheapest units first, so a listing that vanished while cheaper ones stayed was cancelled, not bought; a stack that got smaller is a certain sale. Gear is bought by choice rather than by price, so gear estimates are rougher. A listing that is back unchanged in the next scan is not counted as sold. Sales are measured over the hours this item was actually listed during scans and corrected for time of day (evenings are busier); the range shows how much the daily figure could vary. Fast = the units listed now would sell in about a day or less, Steady = up to 3 days, Slow = up to 10, Stale = longer or no sales seen. Confidence rests mostly on how many sales were seen: in testing, items at 80 or more kept the same tier about 4 times in 5, items under 20 about half the time. It is also capped while there are only a few days of data.</p></div>`; }
 const mgSort=(a,b)=>(b==null?-1e12:b)-(a==null?-1e12:a);
 
 // Daily series for some items over the last `rng` days ('all' = everything). Loads only the monthly files needed.
