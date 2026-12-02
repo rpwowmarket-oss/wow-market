@@ -662,7 +662,12 @@ async function writs(){
     const shown=j.rows.filter(r=>r.professions.some(p=>sel.has(p)));
     $('#wlv').innerHTML=j.levels.map(lv=>{ const rs=shown.filter(r=>r.level==lv).sort((a,b)=>(a.total??1e15)-(b.total??1e15)||a.item.localeCompare(b.item));
       const done=rs.filter(r=>r.total!=null), best=done[0], s=j.sealed[lv];
-      return `<details class="panel wl" data-lv="${esc(lv)}" ${open.has(lv)?'open':''}><summary><h2><span class="arr">▶</span>${esc(lv)} <small>${rs.length} writs · ${done.length} with a full price${best?` · cheapest today: <b>${esc(best.item)}</b> ${money(best.total)}`:''} · click to show or hide</small></h2></summary>
+      // opened writs: every writ of this level (any profession, like a sealed writ), lowest AH listing each
+      const wp=j.rows.filter(r=>r.level==lv&&r.writ_price!=null).map(r=>r.writ_price).sort((a,b)=>a-b), nAll=j.rows.filter(r=>r.level==lv).length;
+      const avg=wp.length?wp.reduce((a,b)=>a+b,0)/wp.length:null, med=wp.length?(wp.length%2?wp[(wp.length-1)/2]:(wp[wp.length/2-1]+wp[wp.length/2])/2):null;
+      const opened=avg!=null?`Opened ${esc(lv)} writs: average <b>${money(avg)}</b>, median <b>${money(med)}</b> <span class="dim">(${wp.length} of ${nAll} writs listed; after the 5% AH cut ${money(avg*0.95)} and ${money(med*0.95)})</span>`:`Opened ${esc(lv)} writs: none listed right now`;
+      return `<details class="panel wl" data-lv="${esc(lv)}" ${open.has(lv)?'open':''}><summary><h2><span class="arr">▶</span>${esc(lv)} <small>${rs.length} writs · opened writ avg ${avg!=null?money(avg):'–'} · median ${med!=null?money(med):'–'} · ${done.length} with a full price${best?` · cheapest today: <b>${esc(best.item)}</b> ${money(best.total)}`:''} · click to show or hide</small></h2></summary>
+        <p style="margin:0 0 4px">${opened}${s&&s.price!=null&&med!=null?` · <span class="${med*0.95>s.price?'up':'down'}">a sealed writ costs ${money(s.price)}, ${med*0.95>s.price?'less':'more'} than the median opened writ sells for</span>`:''}</p>
         ${s?`<p class="dim" style="margin:0 0 8px">Sealed ${esc(lv)}'s Writ (a random ${esc(lv)} writ, any profession): ${s.price!=null?money(s.price)+cnt(s.listings):'not listed'}${s.usual!=null?' · usual '+money(s.usual):''} <a onclick="go('item',{id:${s.item_id}})">chart</a></p>`:''}
         ${rs.length?`<div class="scroll"><table class="wr">${head}<tbody>${rs.map(row).join('')}</tbody></table></div>`:'<p class="dim">No writs of this level for the chosen professions.</p>'}</details>`; }).join('');
     document.querySelectorAll('#wlv .wr').forEach(sortable); };
