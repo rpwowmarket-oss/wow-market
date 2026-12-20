@@ -57,6 +57,27 @@ details.wl>summary{cursor:pointer;list-style:none}details.wl>summary::-webkit-de
 .bnote{color:var(--dim);font-size:12.5px;margin:0 0 12px}
 .mv{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;white-space:nowrap;font-weight:400}.mv small{opacity:.7;font-size:10px}
 .mv-Fast{background:#263a2a;color:var(--good)}.mv-Steady{background:#25323f;color:#8cc4ff}.mv-Slow{background:#3a3424;color:#e2c46e}.mv-Stale{background:#3a2626;color:var(--bad)}.mv-Unknown{background:#2a2d33;color:var(--dim)}
+
+.bhead h2{font-size:19px;margin:0 0 2px}.bhead .bnote{margin-bottom:12px}
+.bhs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:10px}
+.bh{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--accent);border-radius:10px;padding:11px 14px;line-height:1.45}
+.bk{color:var(--accent);font-size:11.5px;font-weight:650;text-transform:uppercase;letter-spacing:.04em;margin:10px 0 4px}.bh .bk{margin-top:0}
+.bnav{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0;padding:6px 0}@media(min-width:900px){.bnav{position:sticky;top:52px;z-index:5;background:var(--bg)}}
+.bchip{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:4px 11px;font-size:12.5px;color:var(--text);text-decoration:none}.bchip:hover{border-color:var(--accent)}
+.bchip span{color:var(--dim);margin-left:3px}
+details.bsec{background:var(--panel);border:1px solid var(--line);border-left:4px solid #5865f2;border-radius:10px;margin-bottom:12px;scroll-margin-top:100px}
+details.bsec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:11px 16px}details.bsec>summary::-webkit-details-marker{display:none}
+details.bsec>summary h3{margin:0;font-size:15px;font-weight:650;flex:1}details.bsec[open]>summary .arr{transform:rotate(90deg)}
+.bin{padding:0 16px 12px}
+.tw-wrap{overflow-x:auto;margin:2px 0 8px}table.bt{width:auto;min-width:min(100%,460px)}table.bt td,table.bt th{padding:5px 10px}table.bt tbody tr:hover{background:var(--panel2)}
+table.bt td:first-child{white-space:normal;max-width:300px}
+.tg{color:var(--good);font-weight:600}.tg2{color:#9fdcae}.tb{color:var(--bad)}.tw{color:#f0a35e}
+ul.bl{margin:2px 0 8px;padding-left:18px;line-height:1.5}ul.bl li{margin:2px 0}p.bp{margin:2px 0 8px;line-height:1.5}
+a.iref{color:var(--text);font-weight:600;text-decoration:none;border-bottom:1px dotted var(--dim);cursor:pointer}a.iref:hover{color:var(--accent)}
+details.bd{margin:6px 0}details.bd>summary{cursor:pointer;color:var(--dim);font-size:12.5px;padding:3px 0}details.bd>summary:hover{color:var(--text)}
+details.bmore{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 14px}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 16px}.bcell .bk{margin-top:4px}
+.bnote2{color:var(--dim);font-size:12.5px;margin:4px 0 8px;line-height:1.45}
 </style>
 <script>const whTooltips={colorLinks:false,iconizeLinks:false,renameLinks:false};</script>
 <script src="https://wow.zamimg.com/js/tooltips.js" async></script>
@@ -330,21 +351,87 @@ suggestBox($('#gsq'),$('#sugg'),r=>go('item',{id:r.item_id}),v=>go('browse',{q:v
 
 async function render(){ return ({briefing,market,browse,item,crafts,recipe,writs,crates,disenchant,ideas,watch,compare,data}[S.tab]||market)(); }
 
-// ---------- BRIEFING (landing page): newest briefing, shown as colored cards
+// ---------- BRIEFING (landing page): newest briefing written by Claude, laid out for quick reading
 function md(t){ let h=esc(t); const blocks=[]; h=h.replace(/```(?:diff)?\n?([\s\S]*?)```/g,(m,c)=>{ blocks.push('<pre>'+c.replace(/\n$/,'')+'</pre>'); return '\u0000'+(blocks.length-1)+'\u0000'; });
   h=h.replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\n/g,'<br>');
   return h.replace(/\u0000(\d+)\u0000/g,(m,i)=>blocks[+i]).replace(/<br>(<pre>)/g,'$1').replace(/(<\/pre>)<br>/g,'$1'); }
-function embedHtml(e){ const col='#'+(e.color>>>0).toString(16).padStart(6,'0');
+function embedHtml(e){ const col='#'+(e.color>>>0).toString(16).padStart(6,'0');   // plain fallback layout
   return `<div class="bf" style="border-left-color:${col}"><h3>${esc(e.title||'')}</h3><div class="d">${md(e.description||'')}</div>`
    +(e.fields||[]).map(f=>`<div class="fn">${esc(f.name)}</div><div class="d">${md(f.value)}</div>`).join('')
    +(e.footer?`<div class="ft">${esc(e.footer)}</div>`:'')+`</div>`; }
+const BF_FOLD=/notes|last 3 daily lows|warnings|daily cycle|weekly cycle|gluts|why not|wall rarely|unproven|lows and ratios|high-volume|not listed|still falling/i;
+const BF_SHUT=/flips|timing/i;
+// inline text: bold, code, and item names (bold at the start of a list point) become links
+function bfInline(s){ let h=esc(s).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>');
+  return h; }
+function bfPoint(s){ s=s.trim().replace(/^[•\-]\s*/,'');
+  const m=s.match(/^([A-Z][A-Za-z0-9'’:,\- ]*?[A-Za-z0-9’'])(?=\s+(?:~|\(|\d+g\b|\d+s\b|\d+c\b|at\b|is\b|opens\b|costs\b|still\b|shows\b)|:\s|$)/);
+  if(m && m[1].length<=48 && !/^(Raid|Gluts?|Crashing|New low|Possible|Price|Stock|Movement|Sales|Prices|Usual|None|Only|The|This|Today|Opening|All|Low)\b/.test(m[1]))
+    return `<a class="iref" data-n="${esc(m[1])}">${esc(m[1])}</a>`+bfInline(s.slice(m[1].length));
+  return bfInline(s); }
+function bfList(v){ const parts=v.split(/\s·\s|\n+/).map(x=>x.trim()).filter(Boolean);
+  if(parts.length<2) return `<p class="bp">${bfPoint(v)}</p>`;
+  return '<ul class="bl">'+parts.map(p=>`<li>${bfPoint(p)}</li>`).join('')+'</ul>'; }
+// code-block table -> real table (columns found from the all-space gaps that the aligned text keeps)
+function bfTable(txt,isDiff){ let L=txt.replace(/\n$/,'').split('\n').map(l=>l.replace(/\s+$/,'')).filter(l=>l.length);
+  if(isDiff) L=L.map(l=>l.replace(/^[-+]\s/,''));
+  if(!L.length) return '';
+  const W=Math.max(...L.map(l=>l.length)), gap=[];
+  for(let c=0;c<W;c++) gap[c]=L.every(l=>c>=l.length||l[c]===' ');
+  const reg=[]; for(let c=0;c<W;c++){ if(!gap[c]&&(c===0||gap[c-1])) reg.push([c,c+1]); else if(!gap[c]) reg[reg.length-1][1]=c+1; }
+  if(reg.length<2||reg.length>7) return '<pre>'+esc(txt)+'</pre>';
+  let rows=L.map(l=>reg.map(([a,b])=>l.slice(a,b).trim()));
+  // undo false splits: a gap that only exists because every row happened to have a space there
+  const isMoneyHead=v=>v===''||/^\d+[gs]$/.test(v), isMoneyTail=v=>v===''||/^\d+[sc]$/.test(v);
+  for(let k=rows[0].length-1;k>0;k--){
+    const body=isDiff?rows:rows.slice(1);
+    const emptyHead=!isDiff&&rows[0][k]==='';
+    const money=body.every(r=>isMoneyHead(r[k-1]))&&body.every(r=>isMoneyTail(r[k]))&&body.some(r=>r[k]!=='');
+    const text=k===1&&isDiff&&body.every(r=>r[k]===''||/^[A-Za-z'’:,.\-]/.test(r[k])&&!/^stock|^new low|^-?\d/.test(r[k]));
+    if(emptyHead||money||text) rows=rows.map(r=>{ const c=r.slice(); c[k-1]=(c[k-1]+' '+c[k]).trim(); c.splice(k,1); return c; });
+  }
+  if(rows[0].length<2) return '<pre>'+esc(txt)+'</pre>';
+  const head=isDiff?null:rows.shift(), num=v=>/^[-+~]?\d|^\d|%$|x$|\/day$/.test(v), cls=(h,v)=>{
+    if(/%$/.test(v)&&head){ const n=parseFloat(v), k=(h||'').toLowerCase();
+      if(k.startsWith('price')) return n<=70?'tg':n<=80?'tg2':''; if(k.startsWith('stock')) return n>=150?'tb':n<=60?'tg2':''; }
+    if(/new low/.test(v)) return 'tw'; if(/^stock [\d.]+x$/.test(v)) return 'tb'; if(/%\/day$/.test(v)) return v.startsWith('-')?'tb':'tg2'; return ''; };
+  return `<div class="tw-wrap"><table class="bt">${head?'<thead><tr>'+head.map((h,i)=>`<th class="${i?'n':''}">${esc(h)}</th>`).join('')+'</tr></thead>':''}<tbody>`
+    +rows.map(r=>'<tr>'+r.map((v,i)=>i===0?`<td><a class="iref" data-n="${esc(v.replace(/[.…]+$/,''))}">${esc(v)}</a></td>`:`<td class="${num(v)?'n ':''}${cls(head&&head[i],v)}">${esc(v)}</td>`).join('')+'</tr>').join('')+'</tbody></table></div>'; }
+function bfBody(t){ // description: tables + loose text
+  let out='', last=0; const re=/```(diff)?\n?([\s\S]*?)```/g; let m;
+  while((m=re.exec(t))){ const pre=t.slice(last,m.index).trim(); if(pre) out+=bfList(pre); out+=bfTable(m[2],!!m[1]); last=re.lastIndex; }
+  const rest=t.slice(last).trim(); if(rest) out+=`<p class="bnote2">${bfInline(rest)}</p>`; return out; }
+function bfFields(fs){ const out=[];
+  for(const f of fs||[]){ const base=f.name.replace(/\s*\(cont\.?\)\s*$/i,'');
+    if(out.length&&out[out.length-1].name===base) out[out.length-1].value+=' · '+f.value; else out.push({name:base,value:f.value,inline:f.inline}); }
+  return out; }
+function bfSection(e,i){ const col='#'+(e.color>>>0).toString(16).padStart(6,'0'), title=e.title||'', id='bs'+i;
+  const fs=bfFields(e.fields), inl=fs.filter(f=>f.inline), rest=fs.filter(f=>!f.inline);
+  let h=e.description?bfBody(e.description):'';
+  if(inl.length) h+='<div class="bgrid">'+inl.map(f=>`<div class="bcell"><div class="bk">${esc(f.name)}</div>${bfList(f.value)}</div>`).join('')+'</div>';
+  h+=rest.map(f=>BF_FOLD.test(f.name)?`<details class="bd"><summary>${esc(f.name)}</summary>${bfList(f.value)}</details>`:`<div class="bk">${esc(f.name)}</div>${bfList(f.value)}`).join('');
+  const shut=BF_SHUT.test(title);
+  return `<details class="bsec" id="${id}" style="border-left-color:${col}"${shut?'':' open'}><summary><h3>${esc(title)}</h3><span class="arr">▸</span></summary><div class="bin">${h}</div></details>`; }
+function bfCount(e){ const m=(e.description||'').match(/```(diff)?\n?([\s\S]*?)```/); if(!m) return 0; const n=m[2].trim().split('\n').length; return m[1]?n:Math.max(0,n-1); }
 async function briefing(){
   // Only the newest briefing is published; old #briefing/<file> links fall back to it.
   const m=await META(); if(!m.briefing){ S.tab='market'; return market(); }
-  const j=await gz('briefing/latest.json');
-  const ts=j.embeds[0]&&j.embeds[0].timestamp?Date.parse(j.embeds[0].timestamp)/1000:null;
-  M.innerHTML=`${await staleHtml()}<p class="bnote">Newest briefing${ts?' · written '+ago(ts):''}${m.data_as_of?' · prices as of '+ago(m.data_as_of):''} · advisory only.</p>`
-   +j.embeds.map(embedHtml).join(''); }
+  const j=await gz('briefing/latest.json'), E=j.embeds||[]; if(!E.length){ S.tab='market'; return market(); }
+  const ts=E[0].timestamp?Date.parse(E[0].timestamp)/1000:null, H=E[0];
+  const pts=(H.description||'').split('\n').map(x=>x.trim()).filter(x=>/^[•\-*]/.test(x)).map(x=>x.replace(/^[•\-*]\s*/,''));
+  const top=pts.slice(0,3), more=pts.slice(3);
+  const card=p=>{ const k=p.match(/^\*\*([^*]+?):?\*\*:?\s*/); return `<div class="bh"><div class="bk">${k?esc(k[1].replace(/:$/,'')):'Today'}</div><div>${bfInline((t=>t.charAt(0).toUpperCase()+t.slice(1))(k?p.slice(k[0].length):p))}</div></div>`; };
+  const secs=E.slice(1);
+  const navs=secs.map((e,i)=>{ const n=bfCount(e); return `<a class="bchip" href="javascript:void 0" onclick="bfGo(${i+1})">${esc((e.title||'').split('·')[0].trim())}${n?` <span>${n}</span>`:''}</a>`; }).join('');
+  M.innerHTML=`${await staleHtml()}<div class="bhead"><h2>${esc(H.title||'Briefing')}</h2><div class="bnote">${ts?'Written '+ago(ts)+' · ':''}${m.data_as_of?'prices as of '+ago(m.data_as_of)+' · ':''}advisory only · tap an item name to open it</div></div>
+   <div class="bhs">${top.map(card).join('')}</div>
+   ${more.length?`<details class="bd bmore"><summary>More from today's summary (${more.length})</summary><ul class="bl">${more.map(p=>`<li>${bfInline(p)}</li>`).join('')}</ul></details>`:''}
+   <div class="bnav">${navs}</div>
+   ${secs.map((e,i)=>bfSection(e,i+1)).join('')}
+   ${H.footer?`<details class="bd"><summary>Sources and scan times</summary><p class="bnote2">${esc(H.footer.text||H.footer)}</p></details>`:''}`;
+  M.querySelectorAll('a.iref').forEach(a=>a.onclick=async ev=>{ ev.preventDefault(); const n=a.dataset.n; try{ const r=await api('suggest?q='+encodeURIComponent(n)); const hit=r.find(x=>x.name.toLowerCase()===n.toLowerCase())||r.find(x=>x.name.toLowerCase().startsWith(n.toLowerCase()))||r[0]; if(hit) go('item',{id:hit.item_id}); else go('browse',{q:n}); }catch(e){ go('browse',{q:n}); } });
+}
+function bfGo(i){ const d=document.getElementById('bs'+i); if(!d) return; d.open=true; d.scrollIntoView({behavior:'smooth',block:'start'}); }
 
 // ---------- MARKET
 async function market(){
