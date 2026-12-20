@@ -87,7 +87,7 @@ details.bmore{background:var(--panel);border:1px solid var(--line);border-radius
 <main id="main"></main><div id="tip"></div>
 <script>
 const $=s=>document.querySelector(s), M=$('#main'), TIP=$('#tip');
-const TABS=[['briefing','Briefing'],['market','Market'],['browse','Browse'],['crafts','Crafts'],['writs','Writs'],['crates','Crates'],['disenchant','Disenchant'],['ideas','Buy ideas'],['watch','Watch lists'],['compare','Compare'],['data','Data coverage']];
+const TABS=[['briefing','Briefing'],['market','Market'],['browse','Browse'],['crafts','Crafts'],['crates','Crates'],['disenchant','Disenchant'],['ideas','Buy ideas'],['watch','Watch lists'],['compare','Compare'],['data','Data coverage']];
 const COLORS=['#e2b54e','#5b9cf0','#5fcf7a','#c27df0','#ec6f67','#4fd1c5'];
 function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
 function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
@@ -247,7 +247,6 @@ const API={
     return j.rows.filter(r=>r.current_price>=mp&&(r.slope7==null||r.slope7>=mf)).slice(0,150); },
   async watch(){ return gz('computed/watch.json.gz'); },
   async disenchant(){ return (await gz('computed/disenchant.json.gz')).rows; },
-  async writs(){ return gz('computed/writs.json.gz'); },
 };
 async function api(p){ const i=p.indexOf('?'), name=i<0?p:p.slice(0,i), q=new URLSearchParams(i<0?'':p.slice(i+1)); const f=API[name]; if(!f) throw new Error('Unknown data request: '+name); return f(q); }
 const STALE_H=24;
@@ -349,7 +348,7 @@ function suggestBox(input,box,onPick,onEnter){ let t, sel=-1, items=[];
   input.onblur=()=>setTimeout(()=>box.style.display='none',150); }
 suggestBox($('#gsq'),$('#sugg'),r=>go('item',{id:r.item_id}),v=>go('browse',{q:v}));
 
-async function render(){ return ({briefing,market,browse,item,crafts,recipe,writs,crates,disenchant,ideas,watch,compare,data}[S.tab]||market)(); }
+async function render(){ return ({briefing,market,browse,item,crafts,recipe,crates,disenchant,ideas,watch,compare,data}[S.tab]||market)(); }
 
 // ---------- BRIEFING (landing page): newest briefing written by Claude, laid out for quick reading
 function md(t){ let h=esc(t); const blocks=[]; h=h.replace(/```(?:diff)?\n?([\s\S]*?)```/g,(m,c)=>{ blocks.push('<pre>'+c.replace(/\n$/,'')+'</pre>'); return '\u0000'+(blocks.length-1)+'\u0000'; });
@@ -382,13 +381,19 @@ function bfTable(txt,isDiff){ let L=txt.replace(/\n$/,'').split('\n').map(l=>l.r
   if(reg.length<2||reg.length>7) return '<pre>'+esc(txt)+'</pre>';
   let rows=L.map(l=>reg.map(([a,b])=>l.slice(a,b).trim()));
   // undo false splits: a gap that only exists because every row happened to have a space there
-  const isMoneyHead=v=>v===''||/^\d+[gs]$/.test(v), isMoneyTail=v=>v===''||/^\d+[sc]$/.test(v);
+  const isMoneyHead=v=>v===''||/^\d+[gs]$/.test(v), isMoneyTail=v=>v===''||/^\d+[gsc]( \d+[sc])?$/.test(v);
+  const merge=(i)=>{ rows=rows.map(r=>{ const c=r.slice(); c[i]=(c[i]+' '+c[i+1]).trim(); c.splice(i+1,1); return c; }); };
   for(let k=rows[0].length-1;k>0;k--){
+    if(k>=rows[0].length) continue;
     const body=isDiff?rows:rows.slice(1);
-    const emptyHead=!isDiff&&rows[0][k]==='';
-    const money=body.every(r=>isMoneyHead(r[k-1]))&&body.every(r=>isMoneyTail(r[k]))&&body.some(r=>r[k]!=='');
-    const text=k===1&&isDiff&&body.every(r=>r[k]===''||/^[A-Za-z'’:,.\-]/.test(r[k])&&!/^stock|^new low|^-?\d/.test(r[k]));
-    if(emptyHead||money||text) rows=rows.map(r=>{ const c=r.slice(); c[k-1]=(c[k-1]+' '+c[k]).trim(); c.splice(k,1); return c; });
+    if(!isDiff){
+      // a real column always has a header label (right-aligned columns put it at the right end)
+      if(k-1>=1&&rows[0][k-1]===''){ merge(k-1); continue; }
+      if(rows[0][k]===''){ merge(k-1); continue; }
+      continue; }
+    const money=body.every(r=>isMoneyHead(r[k-1]))&&body.every(r=>isMoneyTail(r[k]))&&body.some(r=>r[k]!=='')&&body.some(r=>r[k-1]!=='');
+    const text=k===1&&body.every(r=>r[k]===''||/^[A-Za-z'’:,.\-]/.test(r[k])&&!/^stock|^new low|^-?\d/.test(r[k]));
+    if(money||text) merge(k-1);
   }
   if(rows[0].length<2) return '<pre>'+esc(txt)+'</pre>';
   const head=isDiff?null:rows.shift(), num=v=>/^[-+~]?\d|^\d|%$|x$|\/day$/.test(v), cls=(h,v)=>{
@@ -713,52 +718,6 @@ async function watch(){
      <td class="n" ${V(r.median_gold)}>${money(cg(r.median_gold))}</td><td class="n">${r.qty}</td><td class="n" ${V(r.trend_pct_per_day)}>${r.trend_pct_per_day==null?'<span class="dim">–</span>':chg(r.trend_pct_per_day/100,'/d')}</td><td>${spark(r.spark)}</td></tr>`}).join('')}
    </tbody></table></div>${l.not_found.length?`<p class="dim">Not on the AH right now: ${l.not_found.map(esc).join(', ')}</p>`:''}</div>`}).join('');
   document.querySelectorAll('.wt').forEach(sortable);
-}
-
-// ---------- WRITS
-async function writs(){
-  const j=await api('writs'), st=await staleHtml(), mvd=await MV();
-  if(!j.rows.length){ M.innerHTML=st+'<div class="panel dim">No writ list yet (writs.json).</div>'; return; }
-  const cnt=n=>n?` <span class="dim">×${n}</span>`:'';
-  const head=`<thead><tr><th>Writ for</th><th>Profession</th><th class="n">Writ price</th><th class="n">Item on AH</th><th class="n">Craft cost (AH mats)</th><th class="n">Total</th><th class="n">Craft profit</th></tr></thead>`;
-  const row=r=>{ const p=r.craft_profit;
-    const writ=r.writ_price!=null?money(r.writ_price)+cnt(r.writ_listings):'<span class="dim">not listed</span>';
-    const item=(r.item_price!=null?money(r.item_price)+cnt(r.item_listings):'<span class="dim">not listed</span>')+(r.item_id&&mvd.by.get(r.item_id)?' '+mvTag(mvd.by.get(r.item_id)):'');
-    const craft=r.craft_cost!=null?money(r.craft_cost):`<span class="dim">${r.recipe_known?'reagent missing':'recipe not captured'}</span>`;
-    const tot=r.total!=null?`<b>${money(r.total)}</b>`:'<span class="dim">–</span>';
-    return `<tr ${r.item_id?`onclick="go('item',{id:${r.item_id}})"`:''}><td>${r.item_id?iname(r.item_id,r.item,r.quality):esc(r.item)}${r.writ_id?` <a class="dim" title="the writ itself" ${IHREF(r.writ_id)}>(writ)</a>`:''}</td>
-      <td>${esc(r.professions.join(', '))}</td><td class="n" ${V(r.writ_price)}>${writ}</td><td class="n" ${V(r.item_price)}>${item}</td><td class="n" ${V(r.craft_cost)}>${craft}</td>
-      <td class="n" ${V(r.total)}>${tot}</td><td class="n" ${V(p)}>${p!=null?`<span class="${p>0?'up':p<0?'down':'dim'}">${money(p)}</span>`:'<span class="dim">–</span>'}</td></tr>`; };
-  const intro=`<div class="panel"><h2>Craftsman's Writs <small>one turn-in per level per day · each writ needs one of its item</small></h2>
-    <p class="dim" style="margin:0">Total = writ price + item price, both bought on the AH (lowest listing in the latest scan; ×N is how many are listed). No total is shown when the writ or the item is not listed right now. Craft cost = reagents bought on the AH (vendor price only for reagents not on the AH) and is not part of the total. Craft profit = what the item sells for on the AH after the 5% cut, minus the craft cost; it needs the item to be listed. Sorted cheapest first; click a column to re-sort.</p></div>`;
-  // profession filter (several can be on; remembered in this browser)
-  const profs=[...new Set(j.rows.flatMap(r=>r.professions))].sort();
-  let sel; try{ sel=JSON.parse(lsGet('writProfs')||'null'); }catch(e){}
-  sel=new Set(Array.isArray(sel)?sel.filter(p=>profs.includes(p)):[]); if(!sel.size) profs.forEach(p=>sel.add(p));
-  M.innerHTML=st+intro+`<div class="panel"><div class="ctl"><label>Professions</label><span class="seg" id="wpf"></span>
-    <span class="dim" style="font-size:12px">click one to show only it, click more to add them, "All" to reset</span></div></div><div id="wlv"></div>`;
-  const chips=()=>{ const all=sel.size==profs.length;
-    $('#wpf').innerHTML=`<button class="${all?'on':''}" data-p="*">All</button>`+profs.map(p=>`<button class="${!all&&sel.has(p)?'on':''}" data-p="${esc(p)}">${esc(p)}</button>`).join('');
-    $('#wpf').querySelectorAll('button').forEach(b=>b.onclick=()=>{ const p=b.dataset.p, all=sel.size==profs.length;
-      if(p=='*') profs.forEach(x=>sel.add(x));
-      else if(all){ sel.clear(); sel.add(p); }
-      else if(sel.has(p)){ sel.delete(p); if(!sel.size) profs.forEach(x=>sel.add(x)); }
-      else sel.add(p);
-      lsSet('writProfs',JSON.stringify([...sel])); chips(); levels(); }); };
-  const levels=()=>{ const open=new Set([...document.querySelectorAll('#wlv details[open]')].map(d=>d.dataset.lv));
-    const shown=j.rows.filter(r=>r.professions.some(p=>sel.has(p)));
-    $('#wlv').innerHTML=j.levels.map(lv=>{ const rs=shown.filter(r=>r.level==lv).sort((a,b)=>(a.total??1e15)-(b.total??1e15)||a.item.localeCompare(b.item));
-      const done=rs.filter(r=>r.total!=null), best=done[0], s=j.sealed[lv];
-      // opened writs: every writ of this level (any profession, like a sealed writ), lowest AH listing each
-      const wp=j.rows.filter(r=>r.level==lv&&r.writ_price!=null).map(r=>r.writ_price).sort((a,b)=>a-b), nAll=j.rows.filter(r=>r.level==lv).length;
-      const avg=wp.length?wp.reduce((a,b)=>a+b,0)/wp.length:null, med=wp.length?(wp.length%2?wp[(wp.length-1)/2]:(wp[wp.length/2-1]+wp[wp.length/2])/2):null;
-      const opened=avg!=null?`Opened ${esc(lv)} writs: average <b>${money(avg)}</b>, median <b>${money(med)}</b> <span class="dim">(${wp.length} of ${nAll} writs listed; after the 5% AH cut ${money(avg*0.95)} and ${money(med*0.95)})</span>`:`Opened ${esc(lv)} writs: none listed right now`;
-      return `<details class="panel wl" data-lv="${esc(lv)}" ${open.has(lv)?'open':''}><summary><h2><span class="arr">▶</span>${esc(lv)} <small>${rs.length} writs · opened writ avg ${avg!=null?money(avg):'–'} · median ${med!=null?money(med):'–'} · ${done.length} with a full price${best?` · cheapest today: <b>${esc(best.item)}</b> ${money(best.total)}`:''} · click to show or hide</small></h2></summary>
-        <p style="margin:0 0 4px">${opened}${s&&s.price!=null&&med!=null?` · <span class="${med*0.95>s.price?'up':'down'}">a sealed writ costs ${money(s.price)}, ${med*0.95>s.price?'less':'more'} than the median opened writ sells for</span>`:''}</p>
-        ${s?`<p class="dim" style="margin:0 0 8px">Sealed ${esc(lv)}'s Writ (a random ${esc(lv)} writ, any profession): ${s.price!=null?money(s.price)+cnt(s.listings):'not listed'}${s.usual!=null?' · usual '+money(s.usual):''} <a onclick="go('item',{id:${s.item_id}})">chart</a></p>`:''}
-        ${rs.length?`<div class="scroll"><table class="wr">${head}<tbody>${rs.map(row).join('')}</tbody></table></div>`:'<p class="dim">No writs of this level for the chosen professions.</p>'}</details>`; }).join('');
-    document.querySelectorAll('#wlv .wr').forEach(sortable); };
-  chips(); levels();
 }
 
 // ---------- WAYLAID CRATES
